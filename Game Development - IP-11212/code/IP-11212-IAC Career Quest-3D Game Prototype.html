@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>IAC 3D Quest | With Puzzles!</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        
+        .ui-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 12px 18px;
+            z-index: 100;
+            border-left: 4px solid #ffaa00;
+            min-width: 240px;
+            color: white;
+            font-size: 13px;
+            pointer-events: none;
+        }
+        .ui-panel h3 { color: #ffaa00; margin: 0 0 8px 0; font-size: 16px; }
+        .stat { margin: 5px 0; display: flex; justify-content: space-between; }
+        .progress-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 4px; margin: 8px 0; overflow: hidden; }
+        .progress-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #ffaa00, #ff6600); border-radius: 4px; transition: width 0.3s; }
+        
+        .toast {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.9);
+            color: #ffaa00;
+            padding: 8px 20px;
+            border-radius: 40px;
+            font-size: 13px;
+            font-weight: bold;
+            z-index: 100;
+            border: 1px solid #ffaa00;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        
+        .controls {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            background: rgba(0,0,0,0.5);
+            padding: 4px 10px;
+            border-radius: 15px;
+            color: #aaa;
+            font-size: 10px;
+            z-index: 100;
+        }
+        .restart-btn {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            background: rgba(0,0,0,0.7);
+            border: 1px solid #ffaa00;
+            color: white;
+            padding: 6px 14px;
+            border-radius: 20px;
+            cursor: pointer;
+            z-index: 100;
+            font-size: 12px;
+            transition: all 0.2s ease;
+        }
+        .restart-btn:hover { background: #ffaa00; color: black; }
+        
+        .modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: linear-gradient(135deg, #0a0a2a, #1a0033);
+            padding: 25px 30px;
+            border-radius: 20px;
+            text-align: center;
+            z-index: 200;
+            display: none;
+            border: 2px solid #ffaa00;
+            min-width: 320px;
+            max-width: 90vw;
+        }
+        .modal h2 { color: #ffaa00; margin-bottom: 15px; }
+        .modal p { color: white; margin: 10px 0; font-size: 16px; }
+        .modal-options {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin: 20px 0;
+        }
+        .option-btn {
+            background: rgba(255,255,255,0.15);
+            border: 1px solid #ffaa00;
+            padding: 10px;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .option-btn:hover { background: #ffaa00; color: black; transform: scale(1.02); }
+        .modal button {
+            background: #ffaa00;
+            border: none;
+            padding: 8px 18px;
+            margin: 5px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        
+        canvas { display: block; }
+        
+        @media (max-width: 768px) {
+            .ui-panel { font-size: 10px; padding: 8px 12px; min-width: 180px; }
+            .toast { font-size: 11px; bottom: 70px; }
+            .modal { padding: 18px; min-width: 280px; }
+            .option-btn { padding: 8px; font-size: 13px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="ui-panel">
+        <h3>⚔️ IAC 3D QUEST - WITH PUZZLES ⚔️</h3>
+        <div class="stat">💎 BENEFITS: <span id="benefitVal">0</span>/12</div>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="stat">❤️ HEALTH: <span id="healthVal">4</span> | ⭐ SCORE: <span id="scoreVal">0</span> | 🧩 <span id="puzzleVal">0</span>/4</div>
+    </div>
+    
+    <div class="toast" id="toast">✨ Move near golden locks to solve puzzles! ✨</div>
+    <div class="controls">🎮 WASD or Arrow Keys | 🖱️ Drag to rotate | 🔐 Touch gold locks for puzzles</div>
+    <button class="restart-btn" id="restartBtn">🔄 Restart</button>
+
+    <div id="puzzleModal" class="modal">
+        <h2>🔐 SOLVE THE RIDDLE</h2>
+        <p id="puzzleQuestion"></p>
+        <div id="puzzleOptions" class="modal-options"></div>
+        <button onclick="closePuzzleModal()">Close</button>
+    </div>
+
+    <div id="victoryModal" class="modal">
+        <h2>🏆 VICTORY!</h2>
+        <p>You mastered all 12 IAC benefits and solved all puzzles!</p>
+        <button id="signupBtn">🚀 JOIN IAC</button>
+        <button id="restartVictory">🔄 Play Again</button>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        
+        // ========== PUZZLE DATA ==========
+        const puzzles = {
+            1: { q: "What makes you job-ready?", opts: ["Industry Exposure", "Only Marks", "Luck", "Gaming"], ans: 0, reward: "+50 Points + Extra Life" },
+            2: { q: "Which reveals your career strengths?", opts: ["Career Assessment", "Social Media", "Sleeping", "Movies"], ans: 0, reward: "+50 Points + Extra Life" },
+            3: { q: "First thing employers check?", opts: ["CV/Resume", "Looks", "Age", "Hometown"], ans: 0, reward: "+50 Points + Extra Life" },
+            4: { q: "IAC encourages students to build?", opts: ["Entrepreneurship", "Timepass", "Gaming", "Avoidance"], ans: 0, reward: "+50 Points + Extra Life" }
+        };
+        
+        const benefitsList = [
+            "🏭 Industry Exposure", "🏢 Industry Visit", "📊 Career Assessment",
+            "💼 Internship", "🎯 Career Guidance", "🗣️ Soft Skills",
+            "📝 CV Building", "💼 Job Placements", "⚡ Hackathon",
+            "🚀 Entrepreneurship", "🤝 Networking", "🎓 Lifetime IAC"
+        ];
+        
+        // ========== GAME STATE ==========
+        let collectedBenefits = [];
+        let solvedPuzzles = [];
+        let score = 0;
+        let health = 4;
+        let gameActive = true;
+        let lastHitTime = 0;
+        let isPuzzleActive = false;
+        
+        // ========== THREE.JS SETUP ==========
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050b1a);
+        scene.fog = new THREE.FogExp2(0x050b1a, 0.008);
+        
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(11, 8, 15);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+        
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 1.0;
+        controls.target.set(0, 1, 0);
+        
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x2a2a4a);
+        scene.add(ambientLight);
+        
+        const mainLight = new THREE.DirectionalLight(0xffeedd, 1.2);
+        mainLight.position.set(5, 12, 7);
+        mainLight.castShadow = true;
+        scene.add(mainLight);
+        
+        const fillLight = new THREE.PointLight(0x6688ee, 0.6);
+        fillLight.position.set(-3, 4, -2);
+        scene.add(fillLight);
+        
+        // Ground
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2a3f6e, metalness: 0.3, roughness: 0.7 });
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(55, 55), groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.55;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        
+        const grid = new THREE.GridHelper(55, 35, 0x88aaff, 0x335588);
+        grid.position.y = -0.45;
+        scene.add(grid);
+        
+        // Player
+        const playerMat = new THREE.MeshStandardMaterial({ color: 0x66ccff, emissive: 0x2288cc, emissiveIntensity: 0.5 });
+        const player = new THREE.Mesh(new THREE.SphereGeometry(0.58, 32, 32), playerMat);
+        player.castShadow = true;
+        player.position.set(0, 0.45, 0);
+        scene.add(player);
+        
+        const playerLight = new THREE.PointLight(0x44aaff, 0.8, 9);
+        player.add(playerLight);
+        
+        // Ring effect
+        const ringGeo = new THREE.TorusGeometry(0.72, 0.05, 32, 64);
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0xffaa55, emissive: 0xff4411, emissiveIntensity: 0.4 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2;
+        player.add(ring);
+        
+        // ========== PUZZLE LOCKS (Golden Rings) ==========
+        let puzzleLocks = [];
+        
+        function createPuzzleLock(x, z, level) {
+            const ring = new THREE.Mesh(
+                new THREE.TorusGeometry(0.8, 0.1, 32, 64),
+                new THREE.MeshStandardMaterial({ color: 0xffaa33, emissive: 0xff4400, emissiveIntensity: 0.5, metalness: 0.8 })
+            );
+            ring.position.set(x, 0.6, z);
+            ring.rotation.x = Math.PI / 2;
+            ring.castShadow = true;
+            
+            const core = new THREE.Mesh(
+                new THREE.SphereGeometry(0.35, 16, 16),
+                new THREE.MeshStandardMaterial({ color: 0xff7733, emissive: 0xcc3300, emissiveIntensity: 0.4 })
+            );
+            core.position.set(x, 0.6, z);
+            core.castShadow = true;
+            
+            scene.add(ring);
+            scene.add(core);
+            
+            return { ring, core, level, solved: false };
+        }
+        
+        // 4 puzzle locks around the arena
+        const lockPositions = [
+            { x: 5, z: 5, level: 1 },
+            { x: -5, z: 5, level: 2 },
+            { x: -5, z: -5, level: 3 },
+            { x: 5, z: -5, level: 4 }
+        ];
+        
+        lockPositions.forEach(pos => {
+            puzzleLocks.push(createPuzzleLock(pos.x, pos.z, pos.level));
+        });
+        
+        // ========== HAZARDS - MEDIUM DIFFICULTY ==========
+        let hazards = [];
+        
+        function createMovingCube(x, z, color = 0xff4466, rangeX = 3.5, rangeZ = 3, speedX = 0.025, speedZ = 0.02) {
+            const geometry = new THREE.BoxGeometry(0.82, 0.82, 0.82);
+            const material = new THREE.MeshStandardMaterial({ color: color, emissive: 0x331111, emissiveIntensity: 0.35 });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.position.set(x, 0.35, z);
+            cube.castShadow = true;
+            cube.userData = {
+                startX: x, startZ: z,
+                rangeX: rangeX, rangeZ: rangeZ,
+                speedX: speedX, speedZ: speedZ,
+                angleX: Math.random() * Math.PI * 2,
+                angleZ: Math.random() * Math.PI * 2,
+                type: 'moving'
+            };
+            scene.add(cube);
+            return cube;
+        }
+        
+        function createSpinningCube(x, z) {
+            const geometry = new THREE.IcosahedronGeometry(0.62, 0);
+            const material = new THREE.MeshStandardMaterial({ color: 0xff6633, emissive: 0x331100, emissiveIntensity: 0.4 });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.position.set(x, 0.42, z);
+            cube.castShadow = true;
+            cube.userData = { spinSpeed: 0.035, floatSpeed: 0.018, floatOffset: Math.random() * Math.PI * 2, type: 'spinner' };
+            scene.add(cube);
+            return cube;
+        }
+        
+        // Hazards placed away from center
+        hazards.push(createMovingCube(7, 5.5, 0xff3366, 3.5, 3, 0.028, 0.022));
+        hazards.push(createMovingCube(-6.5, 6, 0xff6633, 3, 3.5, 0.022, 0.028));
+        hazards.push(createMovingCube(7.5, -5, 0xff3366, 3.5, 3, 0.028, 0.022));
+        hazards.push(createMovingCube(-6, -6.5, 0xff6633, 3, 3.5, 0.022, 0.028));
+        hazards.push(createSpinningCube(8, 3));
+        hazards.push(createSpinningCube(-7.5, 4.5));
+        hazards.push(createSpinningCube(5.5, -8));
+        hazards.push(createSpinningCube(-6.5, -6));
+        hazards.push(createMovingCube(9, 2, 0xff4466, 3, 2.5, 0.02, 0.018));
+        hazards.push(createMovingCube(-8, -3, 0xff4466, 3, 3, 0.022, 0.02));
+        hazards.push(createSpinningCube(3, 9));
+        hazards.push(createSpinningCube(-3, -8));
+        
+        // ========== COLLECTIBLE CRYSTALS ==========
+        let collectibles = [];
+        
+        function createGem(x, z, benefit, color) {
+            const geom = new THREE.IcosahedronGeometry(0.52, 0);
+            const mat = new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.55 });
+            const gem = new THREE.Mesh(geom, mat);
+            gem.position.set(x, 0.45, z);
+            gem.castShadow = true;
+            gem.userData = { benefit: benefit, collected: false, floatOffset: Math.random() * Math.PI * 2 };
+            scene.add(gem);
+            return gem;
+        }
+        
+        function generateCollectibles() {
+            collectibles.forEach(g => scene.remove(g));
+            collectibles = [];
+            
+            const positions = [
+                { x: 2.2, z: 2.2 }, { x: -2.2, z: 2.2 }, { x: 2.2, z: -2.2 }, { x: -2.2, z: -2.2 },
+                { x: 4.2, z: 1.5 }, { x: -3.8, z: 2.2 }, { x: 1.8, z: 4.2 }, { x: -2, z: -3.8 },
+                { x: 5.5, z: 3.2 }, { x: -5, z: -3 }, { x: 3.2, z: 5.5 }, { x: -3.2, z: -5 }
+            ];
+            
+            const colors = [0xffaa44, 0x44ffaa, 0xff44aa, 0x44aaff];
+            
+            for (let i = 0; i < benefitsList.length; i++) {
+                const pos = positions[i % positions.length];
+                const gem = createGem(pos.x, pos.z, benefitsList[i], colors[i % colors.length]);
+                collectibles.push(gem);
+            }
+        }
+        
+        function updateUI() {
+            document.getElementById('benefitVal').innerText = collectedBenefits.length;
+            document.getElementById('scoreVal').innerText = score;
+            document.getElementById('healthVal').innerText = health;
+            document.getElementById('puzzleVal').innerText = solvedPuzzles.length;
+            const percent = (collectedBenefits.length / 12) * 100;
+            document.getElementById('progressFill').style.width = percent + '%';
+            
+            if (health === 1) {
+                playerMat.emissiveIntensity = 0.9;
+                ringMat.emissiveIntensity = 0.9;
+            } else {
+                playerMat.emissiveIntensity = 0.5;
+                ringMat.emissiveIntensity = 0.4;
+            }
+        }
+        
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.style.color = isError ? '#ff8888' : '#ffcc44';
+            setTimeout(() => {
+                toast.textContent = '✨ Move near golden locks to solve puzzles! ✨';
+                toast.style.color = '#ffaa00';
+            }, 2500);
+        }
+        
+        // ========== PUZZLE SYSTEM ==========
+        window.closePuzzleModal = function() {
+            document.getElementById('puzzleModal').style.display = 'none';
+            isPuzzleActive = false;
+        };
+        
+        function showPuzzle(level) {
+            if (solvedPuzzles.includes(level)) {
+                showToast("Puzzle already solved!", true);
+                return;
+            }
+            if (isPuzzleActive) return;
+            isPuzzleActive = true;
+            
+            const p = puzzles[level];
+            document.getElementById('puzzleQuestion').innerHTML = p.q;
+            const container = document.getElementById('puzzleOptions');
+            container.innerHTML = '';
+            
+            p.opts.forEach((opt, idx) => {
+                const btn = document.createElement('div');
+                btn.className = 'option-btn';
+                btn.innerHTML = opt;
+                btn.onclick = () => {
+                    if (idx === p.ans) {
+                        solvedPuzzles.push(level);
+                        score += 50;
+                        health = Math.min(health + 1, 5); // Extra life, max 5
+                        updateUI();
+                        showToast(`✓ Puzzle SOLVED! +50 Points + Extra Life!`);
+                        
+                        // Remove lock visually
+                        const lock = puzzleLocks.find(l => l.level === level);
+                        if (lock && !lock.solved) {
+                            lock.solved = true;
+                            scene.remove(lock.ring);
+                            scene.remove(lock.core);
+                        }
+                        
+                        document.getElementById('puzzleModal').style.display = 'none';
+                        isPuzzleActive = false;
+                    } else {
+                        showToast("❌ Wrong answer! Try again!", true);
+                        document.getElementById('puzzleModal').style.display = 'none';
+                        isPuzzleActive = false;
+                    }
+                };
+                container.appendChild(btn);
+            });
+            document.getElementById('puzzleModal').style.display = 'flex';
+        }
+        
+        // Movement controls
+        const keys = { w: false, s: false, a: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+        
+        window.addEventListener('keydown', (e) => {
+            const k = e.key;
+            if (k === 'w' || k === 'W') keys.w = true;
+            if (k === 's' || k === 'S') keys.s = true;
+            if (k === 'a' || k === 'A') keys.a = true;
+            if (k === 'd' || k === 'D') keys.d = true;
+            if (k === 'ArrowUp') keys.ArrowUp = true;
+            if (k === 'ArrowDown') keys.ArrowDown = true;
+            if (k === 'ArrowLeft') keys.ArrowLeft = true;
+            if (k === 'ArrowRight') keys.ArrowRight = true;
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 's', 'a', 'd'].includes(k.toLowerCase())) e.preventDefault();
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            const k = e.key;
+            if (k === 'w' || k === 'W') keys.w = false;
+            if (k === 's' || k === 'S') keys.s = false;
+            if (k === 'a' || k === 'A') keys.a = false;
+            if (k === 'd' || k === 'D') keys.d = false;
+            if (k === 'ArrowUp') keys.ArrowUp = false;
+            if (k === 'ArrowDown') keys.ArrowDown = false;
+            if (k === 'ArrowLeft') keys.ArrowLeft = false;
+            if (k === 'ArrowRight') keys.ArrowRight = false;
+        });
+        
+        function movePlayer(delta) {
+            if (!gameActive || isPuzzleActive) return;
+            let speed = 7.5 * delta;
+            let dx = 0, dz = 0;
+            if (keys.w || keys.ArrowUp) dz -= speed;
+            if (keys.s || keys.ArrowDown) dz += speed;
+            if (keys.a || keys.ArrowLeft) dx -= speed;
+            if (keys.d || keys.ArrowRight) dx += speed;
+            
+            let nx = player.position.x + dx;
+            let nz = player.position.z + dz;
+            player.position.x = Math.max(-13, Math.min(13, nx));
+            player.position.z = Math.max(-13, Math.min(13, nz));
+            
+            if (dx !== 0 || dz !== 0) {
+                player.rotation.y = Math.atan2(dx, dz);
+                ring.rotation.z += 0.08;
+            }
+            controls.target.lerp(player.position, 0.08);
+        }
+        
+        function checkCollisions() {
+            const now = Date.now();
+            
+            // Collect crystals
+            for (let gem of collectibles) {
+                if (gem.userData.collected) continue;
+                if (player.position.distanceTo(gem.position) < 0.9) {
+                    gem.userData.collected = true;
+                    scene.remove(gem);
+                    collectedBenefits.push(gem.userData.benefit);
+                    score += 10;
+                    updateUI();
+                    showToast(`✨ ${gem.userData.benefit} +10 ✨`);
+                    
+                    if (collectedBenefits.length >= 12 && solvedPuzzles.length >= 4) {
+                        gameActive = false;
+                        document.getElementById('victoryModal').style.display = 'flex';
+                        showToast("🏆 VICTORY! All benefits + puzzles completed! 🏆");
+                    }
+                }
+            }
+            
+            // Puzzle lock collision
+            for (let lock of puzzleLocks) {
+                if (lock.solved) continue;
+                const lockPos = lock.ring.position;
+                if (player.position.distanceTo(lockPos) < 1.2 && !isPuzzleActive && !solvedPuzzles.includes(lock.level)) {
+                    showPuzzle(lock.level);
+                    break;
+                }
+            }
+            
+            // Hazard collision
+            for (let hazard of hazards) {
+                if (player.position.distanceTo(hazard.position) < 0.88) {
+                    if (now - lastHitTime > 900) {
+                        lastHitTime = now;
+                        health--;
+                        updateUI();
+                        showToast("⚠️ Hit! -1 Health ⚠️", true);
+                        
+                        const knockDir = new THREE.Vector3().subVectors(player.position, hazard.position).normalize();
+                        player.position.x += knockDir.x * 1.5;
+                        player.position.z += knockDir.z * 1.5;
+                        
+                        playerMat.emissiveIntensity = 1.2;
+                        ringMat.emissiveIntensity = 1.0;
+                        setTimeout(() => { 
+                            if(gameActive) playerMat.emissiveIntensity = 0.5;
+                            ringMat.emissiveIntensity = 0.4;
+                        }, 250);
+                        
+                        if (health <= 0) {
+                            gameActive = false;
+                            showToast("💀 GAME OVER! Press Restart 💀", true);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        
+        function animateHazards() {
+            const time = Date.now() * 0.002;
+            hazards.forEach(cube => {
+                if (cube.userData.type === 'moving') {
+                    cube.userData.angleX += cube.userData.speedX;
+                    cube.userData.angleZ += cube.userData.speedZ;
+                    let newX = cube.userData.startX + Math.sin(cube.userData.angleX) * cube.userData.rangeX;
+                    let newZ = cube.userData.startZ + Math.cos(cube.userData.angleZ) * cube.userData.rangeZ;
+                    cube.position.x = newX;
+                    cube.position.z = newZ;
+                    cube.rotation.x += 0.03;
+                    cube.rotation.z += 0.03;
+                } else if (cube.userData.type === 'spinner') {
+                    cube.rotation.y += cube.userData.spinSpeed;
+                    cube.rotation.x += cube.userData.spinSpeed * 0.5;
+                    const yOff = Math.sin(time * 1.6 + cube.userData.floatOffset) * 0.18;
+                    cube.position.y = 0.42 + yOff;
+                }
+            });
+        }
+        
+        function animateCrystals() {
+            const time = Date.now() * 0.004;
+            collectibles.forEach(gem => {
+                if (!gem.userData.collected) {
+                    const yOff = Math.sin(time + gem.userData.floatOffset) * 0.22;
+                    gem.position.y = 0.45 + yOff;
+                    gem.rotation.y += 0.025;
+                    gem.rotation.x = Math.sin(time * 0.8) * 0.3;
+                }
+            });
+        }
+        
+        function restartGame() {
+            collectedBenefits = [];
+            solvedPuzzles = [];
+            score = 0;
+            health = 4;
+            gameActive = true;
+            lastHitTime = 0;
+            isPuzzleActive = false;
+            
+            player.position.set(0, 0.45, 0);
+            controls.target.set(0, 1, 0);
+            
+            // Reset locks
+            puzzleLocks.forEach(lock => {
+                if (lock.solved) {
+                    lock.solved = false;
+                    scene.add(lock.ring);
+                    scene.add(lock.core);
+                }
+            });
+            
+            generateCollectibles();
+            updateUI();
+            document.getElementById('victoryModal').style.display = 'none';
+            document.getElementById('puzzleModal').style.display = 'none';
+            showToast("Game restarted! Find golden locks to solve puzzles!");
+        }
+        
+        let lastTime = performance.now();
+        
+        function animate() {
+            const now = performance.now();
+            let delta = Math.min(0.033, (now - lastTime) / 1000);
+            lastTime = now;
+            
+            movePlayer(delta);
+            checkCollisions();
+            animateHazards();
+            animateCrystals();
+            
+            controls.update();
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+        
+        document.getElementById('restartBtn').onclick = () => restartGame();
+        document.getElementById('signupBtn').onclick = () => window.open('https://www.industryacademiacommunity.com', '_blank');
+        document.getElementById('restartVictory').onclick = () => restartGame();
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        generateCollectibles();
+        updateUI();
+        animate();
+        
+        console.log("🔥 PUZZLE SYSTEM ADDED! Find golden locks, answer questions, get rewards!");
+    </script>
+</body>
+</html>
